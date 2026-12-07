@@ -1,0 +1,67 @@
+from src.copybooks import CopybookLibrary
+from src.copybooks.knowledge import KnowledgeStore
+from src.copybooks.usage import meaningful
+from src.pipeline import analyze_source
+
+ACCT = """      * ACCOUNT RECORD
+       01  ACCT-REC.
+      * ACCOUNT BALANCE IN PENNIES, AS POSTED TONIGHT
+           05  ACCT-BAL             PIC S9(9) COMP-3.
+           05  ACCT-NAME            PIC X(20).
+           05  ACCT-FLAG            PIC X(1).
+      * TBD
+           05  ACCT-NOTE            PIC X(4).
+"""
+
+PROGRAM = """       IDENTIFICATION DIVISION.
+       PROGRAM-ID. USAGETST.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01  WS-A                 PIC X(01).
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           COPY ACCT.
+           IF ACCT-BAL > 0
+              MOVE 'Y' TO ACCT-FLAG
+           END-IF.
+           STOP RUN.
+"""
+
+
+def _entry(analysis, name):
+    return next(c for c in analysis.to_dict()["copybooks"]["used"] if c["name"] == name)
+
+
+def test_only_the_fields_the_logic_uses_are_listed(tmp_path):
+    library = CopybookLibrary.from_environment(texts={"ACCT": ACCT})
+    analysis = analyze_source(PROGRAM, "usagetst.cbl", library=library,
+                              knowledge=KnowledgeStore(str(tmp_path / "k.db")))
+    names = [f["name"] for f in _entry(analysis, "ACCT")["fields"]]
+    assert names == ["ACCT-BAL", "ACCT-FLAG"]
+
+
+def test_a_saved_note_is_the_meaning_and_wins_over_a_comment(tmp_path):
+    store = KnowledgeStore(str(tmp_path / "k.db"))
+    store.upsert_field("ACCT", "ACCT-REC.ACCT-BAL", "Balance held in pennies after tonight's posting",
+                       "", [], None)
+    library = CopybookLibrary.from_environment(texts={"ACCT": ACCT})
+    analysis = analyze_source(PROGRAM, "usagetst.cbl", library=library, knowledge=store)
+    bal = next(f for f in _entry(analysis, "ACCT")["fields"] if f["name"] == "ACCT-BAL")
+    assert bal["meaning_source"] == "note"
+    assert bal["meaning"].startswith("Balance held")
+
+
+def test_a_comment_above_the_field_is_used_when_no_note_exists(tmp_path):
+    library = CopybookLibrary.from_environment(texts={"ACCT": ACCT})
+    analysis = analyze_source(PROGRAM, "usagetst.cbl", library=library,
+                              knowledge=KnowledgeStore(str(tmp_path / "k.db")))
+    bal = next(f for f in _entry(analysis, "ACCT")["fields"] if f["name"] == "ACCT-BAL")
+    assert bal["meaning_source"] == "comment"
+    assert "BALANCE IN PENNIES" in bal["meaning"]
+
+
+def test_placeholders_and_revision_tags_are_not_meanings():
+    assert not meaningful("TBD", "ACCT-NOTE")
+    assert not meaningful("AK124201", "ACCT-NOTE")
+    assert not meaningful("ACCT-NOTE", "ACCT-NOTE")
+    assert meaningful("Account balance held in pennies", "ACCT-BAL")

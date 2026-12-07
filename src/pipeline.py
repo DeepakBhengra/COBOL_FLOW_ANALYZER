@@ -47,6 +47,8 @@ class Analysis:
     field_meanings: dict = field(default_factory=dict)   # expanded field path -> saved note
     data_roots: list = field(default_factory=list)       # DATA DIVISION items with sizes and offsets
     data_entries: list = field(default_factory=list)     # raw DATA DIVISION entries (for VALUE clauses)
+    library: CopybookLibrary | None = None               # where the COPY members were read from
+    knowledge: KnowledgeStore | None = None              # saved field notes, read when the JSON is built
 
     @property
     def never_called(self) -> list[str]:
@@ -91,6 +93,7 @@ class Analysis:
         send to a model. Use the per-paragraph views to fetch the source of one paragraph at a time."""
         from dataclasses import asdict
         from .commarea import to_dict as commarea_to_dict
+        from .copybooks.usage import copybook_usage
         from .values.local_values import MAX_STEPS
 
         program = self.program
@@ -161,7 +164,7 @@ class Analysis:
             "data_items": data_items,
             "copybooks": {
                 "expanded": bool(copybooks and copybooks.expanded),
-                "used": [asdict(u) for u in (copybooks.used if copybooks else [])],
+                "used": copybook_usage(self, self.library, self.knowledge),
                 "missing": list(copybooks.missing) if copybooks else [],
                 "problems": list(copybooks.problems) if copybooks else [],
             },
@@ -242,6 +245,8 @@ def analyze_source(text: str, source_name: str = "program.cbl",
         field_meanings=meanings,
         data_roots=roots,
         data_entries=structure.data_entries,
+        library=library,
+        knowledge=knowledge,
     )
 
 
