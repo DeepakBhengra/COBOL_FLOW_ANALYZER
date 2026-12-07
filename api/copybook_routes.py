@@ -127,36 +127,23 @@ def procedure_analysis(name: str) -> dict:
     """The statements of a copybook that holds procedure code, analysed as one paragraph named after it:
     a summary, the business logic, a flow chart and the Python module. Fields the statements use that
     the copybook does not declare are reported; they belong to the program that copies it."""
-    from src.analyzer.paragraph_analyzer import paragraph_detail  # noqa: F401  (keeps the analyser loaded)
-    from src.business.logic_extraction import extract as extract_logic
-    from src.convert.python_gen import generate as generate_python
-    from src.pipeline import analyze_source
-    from src.summary.paragraph_summary import paragraph_summary
+    from src.copybooks.procedure import NoStatements, NotStatements, analyse_procedure_copybook
 
-    label, layout = _load(name)
-    text = library().resolve(name)[1]
-    body = [line.text.rstrip() for line in normalize(text)]
-    if not any(line.strip() for line in body):
-        raise HTTPException(status_code=404, detail=f"Copybook {name} has no statements.")
-    paragraph = name.upper()
-    source = "\n".join(
-        ["       IDENTIFICATION DIVISION.", f"       PROGRAM-ID. {paragraph}.", "       PROCEDURE DIVISION.",
-         f"       {paragraph}."] + ["       " + line for line in body]) + "\n"
-    analysis = analyze_source(source, f"{paragraph}.txt", library=library())
-    if paragraph not in analysis.program.paragraph_map:
-        raise HTTPException(status_code=422, detail=f"Copybook {name} could not be read as statements.")
-    summary = paragraph_summary(analysis, paragraph, library=library())
-    generated = generate_python(analysis, [paragraph])
-    logic = extract_logic(generated["module"], generated["paragraphs"], {})
-    para = next((p for p in logic["paragraphs"] if p["name"] == paragraph), None)
+    _load(name)  # 404 when the copybook is not in the library
+    try:
+        result = analyse_procedure_copybook(name, library())
+    except NoStatements as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except NotStatements as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {
-        "name": paragraph,
-        "summary": summary["summary"] if summary else "",
-        "explanation": para["explanation"] if para else [],
-        "flow": para["flow"] if para else {"nodes": [], "edges": []},
-        "findings": logic["findings"],
-        "python": generated["module"],
-        "notes": generated["notes"],
+        "name": result["name"],
+        "summary": result["summary"],
+        "explanation": result["explanation"],
+        "flow": result["flow"],
+        "findings": result["findings"],
+        "python": result["python"],
+        "notes": result["notes"],
     }
 
 

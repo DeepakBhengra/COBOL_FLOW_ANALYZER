@@ -65,3 +65,22 @@ def test_placeholders_and_revision_tags_are_not_meanings():
     assert not meaningful("AK124201", "ACCT-NOTE")
     assert not meaningful("ACCT-NOTE", "ACCT-NOTE")
     assert meaningful("Account balance held in pennies", "ACCT-BAL")
+
+
+def test_a_procedural_copybook_gets_the_same_results_as_a_program():
+    abend = "       DISPLAY 'BAD RETURN'.\n       STOP RUN.\n"
+    program = """       IDENTIFICATION DIVISION.
+       PROGRAM-ID. PROCUSE.
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           COPY ABEND.
+           GOBACK.
+"""
+    library = CopybookLibrary.from_environment(texts={"ABEND": abend})
+    analysis = analyze_source(program, "procuse.cbl", library=library)
+    entry = _entry(analysis, "ABEND")
+    assert entry["kind"] == "procedure"
+    result = entry["procedure"]
+    assert result["name"] == "ABEND"
+    assert "ABEND" in [p["name"] for p in result["paragraphs"]]
+    assert result["python"] and "trace" in result and "warnings" in result

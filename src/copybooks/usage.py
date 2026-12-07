@@ -92,6 +92,15 @@ def _field(item, notes: dict, lines: list[str], layout) -> dict:
     }
 
 
+def _procedure_result(name: str, library) -> dict:
+    """The procedural copybook analysed like the main program, or the reason it could not be."""
+    from .procedure import analyse_procedure_copybook
+    try:
+        return analyse_procedure_copybook(name, library)
+    except ValueError as exc:
+        return {"error": str(exc)}
+
+
 def copybook_usage(analysis, library, knowledge) -> list[dict]:
     """One entry per copybook the program copies: its kind, its file, and the fields the program uses."""
     if analysis.copybooks is None or not analysis.copybooks.used:
@@ -114,6 +123,9 @@ def copybook_usage(analysis, library, knowledge) -> list[dict]:
         layout = layout_of_copybook(key, text)
         entry["file"] = label
         entry["kind"] = copybook_kind(layout, text)
+        if entry["kind"] == "procedure":
+            entry["procedure"] = _procedure_result(key, library)
+            continue
         if entry["kind"] != "data":
             continue
         notes = knowledge.get_fields(key) if knowledge is not None else {}
