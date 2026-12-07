@@ -93,7 +93,7 @@ def test_a_document_definition_is_the_meaning_when_the_copybook_has_none(tmp_pat
         "Field glossary\n"
         "ACCT-NOTE means the teller's note on the account\n"
         "The nightly run is described in the ops guide.\n", encoding="utf-8")
-    monkeypatch.setenv("COBOL_DOCUMENTS", str(docs))
+    monkeypatch.setattr("src.documents.search.DOCUMENT_DIR", str(docs))
     library = CopybookLibrary.from_environment(texts={"ACCT": ACCT})
     analysis = analyze_source(PROGRAM.replace("MOVE 'Y' TO ACCT-FLAG", "MOVE ACCT-NOTE TO WS-A"),
                               "usagetst.cbl", library=library, knowledge=KnowledgeStore(str(tmp_path / "k.db")))
@@ -112,7 +112,7 @@ def test_a_word_document_is_searched_too(tmp_path, monkeypatch):
         archive.writestr("word/document.xml",
                          "<w:document><w:body><w:p><w:r><w:t>ACCT-FLAG means the account is frozen</w:t>"
                          "</w:r></w:p></w:body></w:document>")
-    monkeypatch.setenv("COBOL_DOCUMENTS", str(docs))
+    monkeypatch.setattr("src.documents.search.DOCUMENT_DIR", str(docs))
     library = CopybookLibrary.from_environment(texts={"ACCT": ACCT})
     analysis = analyze_source(PROGRAM, "usagetst.cbl", library=library,
                               knowledge=KnowledgeStore(str(tmp_path / "k.db")))
@@ -125,10 +125,32 @@ def test_a_mention_without_a_definition_is_listed_but_not_used_as_a_meaning(tmp_
     docs = tmp_path / "docs"
     docs.mkdir()
     (docs / "ops.md").write_text("Check ACCT-NOTE in the nightly run.\n", encoding="utf-8")
-    monkeypatch.setenv("COBOL_DOCUMENTS", str(docs))
+    monkeypatch.setattr("src.documents.search.DOCUMENT_DIR", str(docs))
     library = CopybookLibrary.from_environment(texts={"ACCT": ACCT})
     analysis = analyze_source(PROGRAM.replace("MOVE 'Y' TO ACCT-FLAG", "MOVE ACCT-NOTE TO WS-A"),
                               "usagetst.cbl", library=library, knowledge=KnowledgeStore(str(tmp_path / "k.db")))
     note = next(f for f in _entry(analysis, "ACCT")["fields"] if f["name"] == "ACCT-NOTE")
     assert note["meaning_source"] == "none"
     assert note["mentions"] and note["mentions"][0]["kind"] == "mention"
+
+
+def test_listings_and_code_lines_are_not_definitions():
+    from src.documents.search import DocumentIndex
+    import os, tempfile
+    folder = tempfile.mkdtemp()
+    with open(os.path.join(folder, "listing.txt"), "w", encoding="utf-8") as h:
+        h.write("021770 793110 IF = SPACES ROR07289 8388 IMP\n"
+                "026755: MOVE ACCT-NOTE TO WS-A\n"
+                "ACCT-NOTE means the teller's note on the account\n")
+    hits = DocumentIndex([folder]).search("ACCT-NOTE")
+    kinds = [h["kind"] for h in hits]
+    assert kinds.count("definition") == 1
+    assert [h["text"] for h in hits if h["kind"] == "definition"][0].startswith("ACCT-NOTE means")
+
+
+def test_a_folder_named_in_the_environment_outside_the_application_is_ignored(tmp_path, monkeypatch):
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    monkeypatch.setenv("COBOL_COPYBOOKS", str(outside))
+    library = CopybookLibrary.from_environment()
+    assert library.ignored == [str(outside)]

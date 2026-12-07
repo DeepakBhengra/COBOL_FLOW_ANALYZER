@@ -452,11 +452,18 @@ and the analyses it holds are only in that process.
   `meaning_source` and `mentions`. The meaning comes from a saved note, else the comment block
   directly above the field in the copybook, else a definition found in a document, else none.
   Placeholders and revision tags are not meanings.
-- Documents are searched only for fields that have no meaning of their own. The folders come from
-  the `COBOL_DOCUMENTS` environment variable (separated like PATH). Text, Markdown, CSV, HTML, XML,
-  JSON and Word (.docx) files are read; other formats are skipped. `copybooks.documents` reports
-  the folders and how many files were read.
+- Documents are searched only for fields that have no meaning of their own. The only folder
+  searched is `documents/` inside the application. Text, Markdown, CSV, HTML, XML, JSON and Word
+  (.docx) files are read; other formats are skipped. `copybooks.documents` reports the folder and
+  how many files were read.
 - A procedural copybook (`kind` procedure) carries a `procedure` block with the same results as the
   main program: summary, explanation, flow, findings, Python module, paragraphs, call sites,
   external calls, trace and warnings. `src/copybooks/procedure.py` holds the analysis, shared with
   the copybook procedure endpoint.
+
+### Application folder only (`src/paths.py`)
+
+The analyzer reads programs, copybooks, documents and the knowledge database only from inside the
+application folder. A folder named in `COBOL_COPYBOOKS` or `COBOL_KNOWLEDGE_DB` that lies outside
+it is ignored. `copybooks.ignored_folders` in the export lists those folders. Documents are read
+from `documents/` in the application folder.

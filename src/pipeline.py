@@ -171,6 +171,7 @@ class Analysis:
                 "missing": list(copybooks.missing) if copybooks else [],
                 "problems": list(copybooks.problems) if copybooks else [],
                 "documents": {"folders": documents.folders, "files_read": documents.files_read},
+                "ignored_folders": list(getattr(self.library, "ignored", []) or []),
             },
             "commarea": commarea_to_dict(self.commarea) if self.commarea is not None else None,
             "field_meanings": {str(k): str(v) for k, v in self.field_meanings.items()},

@@ -49,7 +49,11 @@ CREATE TABLE IF NOT EXISTS field_notes (
 
 
 def default_db_path() -> str:
-    return os.environ.get(ENV_VAR) or DEFAULT_DB
+    """The knowledge database inside the application. COBOL_KNOWLEDGE_DB is used only when it is inside
+    the application folder."""
+    from ..paths import inside_app
+    configured = os.environ.get(ENV_VAR)
+    return configured if configured and inside_app(configured) else DEFAULT_DB
 
 
 def _now() -> str:
