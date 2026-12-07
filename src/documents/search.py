@@ -107,3 +107,17 @@ class DocumentIndex:
                     found.append({"file": file_name, "line": number, "kind": kind, "text": text})
         found.sort(key=lambda hit: hit["kind"] != "definition")
         return found[:MAX_MENTIONS]
+
+
+def list_documents() -> dict:
+    """The documents folder and the files in it that the analyzer reads, for the web app."""
+    files = []
+    if os.path.isdir(DOCUMENT_DIR):
+        for root, _dirs, names in os.walk(DOCUMENT_DIR):
+            for name in sorted(names):
+                suffix = os.path.splitext(name)[1].lower()
+                if suffix in TEXT_SUFFIXES or suffix == ".docx":
+                    path = os.path.join(root, name)
+                    files.append({"name": os.path.relpath(path, DOCUMENT_DIR).replace(os.sep, "/"),
+                                  "bytes": os.path.getsize(path)})
+    return {"folder": DOCUMENT_DIR, "exists": os.path.isdir(DOCUMENT_DIR), "files": files}

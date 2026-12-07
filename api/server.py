@@ -468,6 +468,13 @@ def save_item_description(analysis_id: str, body: dict) -> dict:
     return {"saved_to": source, "name": item_name, "path": path}
 
 
+@app.get("/api/documents")
+def documents_folder() -> dict:
+    """The documents folder inside the application, and the files the analyzer reads from it."""
+    from src.documents.search import list_documents
+    return list_documents()
+
+
 @app.get("/api/analyses/{analysis_id}/json")
 def analysis_json(analysis_id: str, include_source: bool = False) -> dict:
     """The whole analysis as one JSON document with a fixed schema (schema_version). Source text is

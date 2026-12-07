@@ -295,6 +295,7 @@ Routes are under `/api`.
 | GET | `/analyses/{id}/paragraphs/{name}` | one paragraph: callers, outgoing calls, occurrences, source |
 | GET | `/analyses/{id}/paragraphs/{name}/summary` | plain-language summary |
 | GET | `/analyses/{id}/paragraphs/{name}/locals` | local variable values, chain, decisions, slices |
+| GET | `/documents` | the `documents/` folder in the application and the files the analyzer reads from it |
 | GET | `/analyses/{id}/json?include_source=` | the whole analysis as one JSON document with a fixed `schema_version`; source text only when asked for |
 | GET | `/analyses/{id}/paragraphs/{name}/sample-buffer?assume=` | one-round buffer for a paragraph |
 | GET | `/analyses/{id}/buffer-search?entry=&paragraph=&assume=` | buffer built by running the tests, optionally with a paragraph run on it |
@@ -470,3 +471,4 @@ from `documents/` in the application folder.
 - `EXEC SQL INCLUDE` members are listed in `copybooks.used` with kind `dclgen`, found in the
   application's copybook folder. Their fields are handled like copy members. A member that is not
   in the library gives a `DCLGEN_MISSING` warning.
+- `GET /api/documents` lists the documents folder. Files placed there are read for field meanings on every analysis.
