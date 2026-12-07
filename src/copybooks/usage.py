@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 
+from ..documents.search import DocumentIndex, meaning_in_line
 from ..parser import normalize
 from ..values.working_storage import names_in_code
 from .layout import layout_of_copybook
@@ -66,17 +67,28 @@ def comment_above(lines: list[str], line: int) -> str:
     return text[:300]
 
 
-def _field(item, notes: dict, lines: list[str], layout) -> dict:
+def _field(item, notes: dict, lines: list[str], layout, documents) -> dict:
     name = item.name.upper()
     note = notes.get(item.path)
+    mentions: list[dict] = []
     if note and meaningful(note["meaning"], name):
         meaning, source = note["meaning"].strip(), "note"
         category = note.get("category", "")
         stale = note.get("fingerprint") not in (None, layout.fingerprint)
     else:
         comment = comment_above(lines, item.line) if item.line else ""
-        meaning, source = (comment, "comment") if meaningful(comment, name) else ("", "none")
         category, stale = "", False
+        if meaningful(comment, name):
+            meaning, source = comment, "comment"
+        else:
+            # No saved note and no comment: the documents are the next place to look.
+            mentions = documents.search(name) if documents is not None else []
+            found = next((m for m in mentions if m["kind"] == "definition"
+                          and meaningful(meaning_in_line(m["text"], name), name)), None)
+            if found:
+                meaning, source = meaning_in_line(found["text"], name), "document"
+            else:
+                meaning, source = "", "none"
     return {
         "name": name,
         "path": item.path,
@@ -89,6 +101,7 @@ def _field(item, notes: dict, lines: list[str], layout) -> dict:
         "meaning_source": source,
         "category": category,
         "stale_note": stale,
+        "mentions": mentions,
     }
 
 
@@ -101,8 +114,9 @@ def _procedure_result(name: str, library) -> dict:
         return {"error": str(exc)}
 
 
-def copybook_usage(analysis, library, knowledge) -> list[dict]:
-    """One entry per copybook the program copies: its kind, its file, and the fields the program uses."""
+def copybook_usage(analysis, library, knowledge, documents=None) -> list[dict]:
+    """One entry per copybook the program copies: its kind, its file, and the fields the program uses.
+    `documents` is a DocumentIndex; it is only read when a field has no meaning of its own."""
     if analysis.copybooks is None or not analysis.copybooks.used:
         return []
     referenced = referenced_names(analysis)
@@ -131,7 +145,7 @@ def copybook_usage(analysis, library, knowledge) -> list[dict]:
         notes = knowledge.get_fields(key) if knowledge is not None else {}
         lines = text.splitlines()
         entry["fields"] = [
-            _field(item, notes, lines, layout)
+            _field(item, notes, lines, layout, documents)
             for item in layout.items
             if item.name.upper() in referenced
         ]

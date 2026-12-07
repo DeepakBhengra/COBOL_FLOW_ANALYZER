@@ -84,3 +84,51 @@ def test_a_procedural_copybook_gets_the_same_results_as_a_program():
     assert result["name"] == "ABEND"
     assert "ABEND" in [p["name"] for p in result["paragraphs"]]
     assert result["python"] and "trace" in result and "warnings" in result
+
+
+def test_a_document_definition_is_the_meaning_when_the_copybook_has_none(tmp_path, monkeypatch):
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "glossary.txt").write_text(
+        "Field glossary\n"
+        "ACCT-NOTE means the teller's note on the account\n"
+        "The nightly run is described in the ops guide.\n", encoding="utf-8")
+    monkeypatch.setenv("COBOL_DOCUMENTS", str(docs))
+    library = CopybookLibrary.from_environment(texts={"ACCT": ACCT})
+    analysis = analyze_source(PROGRAM.replace("MOVE 'Y' TO ACCT-FLAG", "MOVE ACCT-NOTE TO WS-A"),
+                              "usagetst.cbl", library=library, knowledge=KnowledgeStore(str(tmp_path / "k.db")))
+    note = next(f for f in _entry(analysis, "ACCT")["fields"] if f["name"] == "ACCT-NOTE")
+    assert note["meaning_source"] == "document"
+    assert note["meaning"] == "the teller's note on the account"
+    assert note["mentions"][0]["kind"] == "definition"
+    assert note["mentions"][0]["file"] == "glossary.txt"
+
+
+def test_a_word_document_is_searched_too(tmp_path, monkeypatch):
+    import zipfile
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    with zipfile.ZipFile(docs / "spec.docx", "w") as archive:
+        archive.writestr("word/document.xml",
+                         "<w:document><w:body><w:p><w:r><w:t>ACCT-FLAG means the account is frozen</w:t>"
+                         "</w:r></w:p></w:body></w:document>")
+    monkeypatch.setenv("COBOL_DOCUMENTS", str(docs))
+    library = CopybookLibrary.from_environment(texts={"ACCT": ACCT})
+    analysis = analyze_source(PROGRAM, "usagetst.cbl", library=library,
+                              knowledge=KnowledgeStore(str(tmp_path / "k.db")))
+    flag = next(f for f in _entry(analysis, "ACCT")["fields"] if f["name"] == "ACCT-FLAG")
+    assert flag["meaning"] == "the account is frozen"
+    assert flag["meaning_source"] == "document"
+
+
+def test_a_mention_without_a_definition_is_listed_but_not_used_as_a_meaning(tmp_path, monkeypatch):
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "ops.md").write_text("Check ACCT-NOTE in the nightly run.\n", encoding="utf-8")
+    monkeypatch.setenv("COBOL_DOCUMENTS", str(docs))
+    library = CopybookLibrary.from_environment(texts={"ACCT": ACCT})
+    analysis = analyze_source(PROGRAM.replace("MOVE 'Y' TO ACCT-FLAG", "MOVE ACCT-NOTE TO WS-A"),
+                              "usagetst.cbl", library=library, knowledge=KnowledgeStore(str(tmp_path / "k.db")))
+    note = next(f for f in _entry(analysis, "ACCT")["fields"] if f["name"] == "ACCT-NOTE")
+    assert note["meaning_source"] == "none"
+    assert note["mentions"] and note["mentions"][0]["kind"] == "mention"

@@ -446,3 +446,17 @@ and the analyses it holds are only in that process.
 - Fixed a crash: a trace that reached its event limit raised an error and stopped the whole
   analysis. It now stops cleanly with a closing note.
 - Analyses are saved to `output/analyses/` (git-ignored) and rebuilt after a restart.
+- `copybooks.used` lists each copybook the program copies, with its `kind` (data, procedure, empty
+  or missing), its `file`, its `uses` count and its `fields`.
+- Each field in `fields` is one the PROCEDURE DIVISION names. It gives `meaning`,
+  `meaning_source` and `mentions`. The meaning comes from a saved note, else the comment block
+  directly above the field in the copybook, else a definition found in a document, else none.
+  Placeholders and revision tags are not meanings.
+- Documents are searched only for fields that have no meaning of their own. The folders come from
+  the `COBOL_DOCUMENTS` environment variable (separated like PATH). Text, Markdown, CSV, HTML, XML,
+  JSON and Word (.docx) files are read; other formats are skipped. `copybooks.documents` reports
+  the folders and how many files were read.
+- A procedural copybook (`kind` procedure) carries a `procedure` block with the same results as the
+  main program: summary, explanation, flow, findings, Python module, paragraphs, call sites,
+  external calls, trace and warnings. `src/copybooks/procedure.py` holds the analysis, shared with
+  the copybook procedure endpoint.

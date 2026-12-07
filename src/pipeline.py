@@ -94,7 +94,10 @@ class Analysis:
         from dataclasses import asdict
         from .commarea import to_dict as commarea_to_dict
         from .copybooks.usage import copybook_usage
+        from .documents.search import DocumentIndex
         from .values.local_values import MAX_STEPS
+
+        documents = DocumentIndex()
 
         program = self.program
         paragraphs = []
@@ -164,9 +167,10 @@ class Analysis:
             "data_items": data_items,
             "copybooks": {
                 "expanded": bool(copybooks and copybooks.expanded),
-                "used": copybook_usage(self, self.library, self.knowledge),
+                "used": copybook_usage(self, self.library, self.knowledge, documents),
                 "missing": list(copybooks.missing) if copybooks else [],
                 "problems": list(copybooks.problems) if copybooks else [],
+                "documents": {"folders": documents.folders, "files_read": documents.files_read},
             },
             "commarea": commarea_to_dict(self.commarea) if self.commarea is not None else None,
             "field_meanings": {str(k): str(v) for k, v in self.field_meanings.items()},
