@@ -281,8 +281,10 @@ A symbolic and partly concrete walk over a paragraph and the paragraphs it PERFO
 
 ## 11. HTTP API
 
-The service is `api/server.py`. Analyses are kept in memory, the 20 most recent, and
-are dropped when the process stops. Routes are under `/api`.
+The service is `api/server.py`. The 20 most recent analyses are kept in memory. Each analysis
+is also saved to `output/analyses/<id>.json` (its name, source and copybooks, plus the full JSON
+of `Analysis.to_dict()`), and it is rebuilt from that request when it is asked for after a restart.
+Routes are under `/api`.
 
 | Method | Path | Returns |
 | --- | --- | --- |
@@ -293,6 +295,7 @@ are dropped when the process stops. Routes are under `/api`.
 | GET | `/analyses/{id}/paragraphs/{name}` | one paragraph: callers, outgoing calls, occurrences, source |
 | GET | `/analyses/{id}/paragraphs/{name}/summary` | plain-language summary |
 | GET | `/analyses/{id}/paragraphs/{name}/locals` | local variable values, chain, decisions, slices |
+| GET | `/analyses/{id}/json?include_source=` | the whole analysis as one JSON document with a fixed `schema_version`; source text only when asked for |
 | GET | `/analyses/{id}/paragraphs/{name}/sample-buffer?assume=` | one-round buffer for a paragraph |
 | GET | `/analyses/{id}/buffer-search?entry=&paragraph=&assume=` | buffer built by running the tests, optionally with a paragraph run on it |
 | GET | `/analyses/{id}/working-storage?local_only=` | WORKING-STORAGE items |
@@ -411,7 +414,8 @@ and the analyses it holds are only in that process.
   that is not in the program is noted, and its effect is unknown.
 - **EXEC SQL INCLUDE** is not expanded.
 - **External CALL** effects are not modelled.
-- **Analyses are in memory** in the API; they are lost on restart.
+- **Analyses are rebuilt after a restart** from the saved request. A rebuild reads the current
+  copybook notes, so a note saved later can change the result.
 - **The Streamlit app** (`app.py`) and `src/storage.py` are older and use an earlier format.
 
 ---
@@ -422,10 +426,23 @@ and the analyses it holds are only in that process.
    builder can produce several records and delimiters.
 2. **UI for the new analyses:** working-storage view, local values, buffer search with the
    built buffer and its path, and the paragraph records in the Program Log page.
-3. **Persistence of analyses:** store analyses (or rebuild them from the stored source) so they
-   survive a server restart.
-4. **AND / OR conditions:** split into constraints and decide them with known values.
+3. **AND / OR conditions:** split into constraints and decide them with known values.
 5. **External calls:** model the data a CALL reads and writes from its interface definition.
 6. **EXEC SQL INCLUDE** expansion for SQLCA and similar members.
 7. **Copybook note reuse:** show saved notes in the flow and summary views, and report stale notes.
 8. **Retire the Streamlit app** once the React UI covers its screens.
+
+## 17. Change log: analysis JSON, warnings and persistence
+
+- `Analysis.to_dict(include_source=False)` returns the whole analysis as plain JSON with
+  `schema_version` 1. It covers the program, paragraphs with reachability, call sites, external
+  calls, the execution trace, data items, copybooks, the COMMAREA report and saved field notes.
+  Source text is included only when asked for, so the result stays small.
+- `Analysis.warnings()` collects every problem in one list with a severity and a stable code:
+  `COPYBOOK_MISSING`, `COPYBOOK_PROBLEM`, COMMAREA findings, `TRACE_TRUNCATED` and
+  `UNREACHABLE_PARAGRAPH`.
+- `Analysis.trace_truncated` and the `limits` block say when the execution trace stopped at its
+  event limit. A per-paragraph value trace reports `exhausted` in its own result.
+- Fixed a crash: a trace that reached its event limit raised an error and stopped the whole
+  analysis. It now stops cleanly with a closing note.
+- Analyses are saved to `output/analyses/` (git-ignored) and rebuilt after a restart.

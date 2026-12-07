@@ -175,7 +175,11 @@ class ExecutionTracer:
             if self._run_chain(self.paras[0]) == self.OK:
                 self._emit("END", "", "Control falls off the last paragraph; program ends")
         except _TraceLimitReached:
-            self._emit("NOTE", "", f"Trace stopped after {self.max_events} events")
+            # The limit is already reached, so the closing note is added directly rather than through _emit.
+            self.events.append(ExecEvent(
+                seq=len(self.events) + 1, depth=0, kind="NOTE", paragraph="",
+                detail=f"Trace stopped after {self.max_events} events; later steps are not shown",
+            ))
         return self.events
 
     def _run_chain(self, start: Paragraph) -> str:

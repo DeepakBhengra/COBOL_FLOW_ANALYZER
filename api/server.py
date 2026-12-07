@@ -4,7 +4,9 @@ Run from the project folder:  uvicorn api.server:app --reload --port 8000
 """
 from __future__ import annotations
 
+import json
 import os
+import re
 import sys
 import uuid
 from collections import OrderedDict
@@ -38,7 +40,9 @@ from src.values.working_storage import working_storage  # noqa: E402
 from src.values.program_layout import working_layout  # noqa: E402
 
 SAMPLE_PATH = os.path.join(ROOT, "sample_programs", "sample01.cbl")
-MAX_STORED = 20
+MAX_STORED = 20          # analyses kept in memory; older ones are reloaded from disk when asked for
+ANALYSIS_DIR = os.path.join(ROOT, "output", "analyses")
+_ANALYSIS_ID = re.compile(r"[0-9a-f]{10}")
 
 app = FastAPI(title="COBOL Flow Analyzer API")
 
@@ -56,16 +60,49 @@ class AnalyzeRequest(BaseModel):
     copybooks: dict[str, str] = {}
 
 
-def _store(analysis: Analysis) -> str:
-    analysis_id = uuid.uuid4().hex[:10]
+def _remember(analysis_id: str, analysis: Analysis) -> None:
     _analyses[analysis_id] = analysis
+    _analyses.move_to_end(analysis_id)
     while len(_analyses) > MAX_STORED:
         _analyses.popitem(last=False)
+
+
+def _store(analysis: Analysis, request: dict | None = None) -> str:
+    """Keep the analysis in memory. With the request it was made from, also write it to disk, so the
+    analysis can be rebuilt after the server restarts."""
+    analysis_id = uuid.uuid4().hex[:10]
+    _remember(analysis_id, analysis)
+    if request is not None:
+        _save_analysis(analysis_id, request, analysis)
     return analysis_id
+
+
+def _save_analysis(analysis_id: str, request: dict, analysis: Analysis) -> None:
+    """Write the request (name, source, copybooks) and the full JSON to output/analyses/<id>.json."""
+    os.makedirs(ANALYSIS_DIR, exist_ok=True)
+    document = {"id": analysis_id, "request": request, "analysis": analysis.to_dict(include_source=True)}
+    with open(os.path.join(ANALYSIS_DIR, f"{analysis_id}.json"), "w", encoding="utf-8") as handle:
+        json.dump(document, handle, default=str)
+
+
+def _load_analysis(analysis_id: str) -> Analysis | None:
+    """Rebuild a saved analysis from its request. The knowledge store is read again, so notes stay current."""
+    if not _ANALYSIS_ID.fullmatch(analysis_id):
+        return None
+    path = os.path.join(ANALYSIS_DIR, f"{analysis_id}.json")
+    if not os.path.exists(path):
+        return None
+    with open(path, encoding="utf-8") as handle:
+        request = json.load(handle)["request"]
+    analysis = _build_analysis(request["name"], request["source"], request.get("copybooks") or {})
+    _remember(analysis_id, analysis)
+    return analysis
 
 
 def _get(analysis_id: str) -> Analysis:
     analysis = _analyses.get(analysis_id)
+    if analysis is None:
+        analysis = _load_analysis(analysis_id)
     if analysis is None:
         raise HTTPException(status_code=404, detail="Analysis not found; upload the program again.")
     return analysis
@@ -150,7 +187,7 @@ def _payload(analysis_id: str, a: Analysis) -> dict:
     }
 
 
-def _analyze(name: str, source: str, copybooks: dict[str, str] | None = None) -> dict:
+def _build_analysis(name: str, source: str, copybooks: dict[str, str] | None = None) -> Analysis:
     try:
         library = CopybookLibrary.from_environment(extra=[os.path.join(ROOT, 'sample_programs', 'copybooks')], texts=copybooks or {})
         analysis = analyze_source(source, source_name=name, library=library, knowledge=_knowledge())
@@ -159,7 +196,12 @@ def _analyze(name: str, source: str, copybooks: dict[str, str] | None = None) ->
         raise HTTPException(status_code=422, detail=f"Could not analyze {name}: {exc}") from exc
     if not analysis.program.paragraphs:
         raise HTTPException(status_code=422, detail="No PROCEDURE DIVISION paragraphs were found.")
-    analysis_id = _store(analysis)
+    return analysis
+
+
+def _analyze(name: str, source: str, copybooks: dict[str, str] | None = None) -> dict:
+    analysis = _build_analysis(name, source, copybooks)
+    analysis_id = _store(analysis, {"name": name, "source": source, "copybooks": copybooks or {}})
     payload = _payload(analysis_id, analysis)
     payload["log"] = _log_run(source, name, payload)
     payload["log"]["paragraphs_recorded"] = _record_paragraphs(source, analysis)
@@ -424,6 +466,13 @@ def save_item_description(analysis_id: str, body: dict) -> dict:
     else:
         store.delete_field(source, path)
     return {"saved_to": source, "name": item_name, "path": path}
+
+
+@app.get("/api/analyses/{analysis_id}/json")
+def analysis_json(analysis_id: str, include_source: bool = False) -> dict:
+    """The whole analysis as one JSON document with a fixed schema (schema_version). Source text is
+    left out unless include_source=true, so the result stays small."""
+    return _get(analysis_id).to_dict(include_source=include_source)
 
 
 @app.get("/api/analyses/{analysis_id}/insights")
