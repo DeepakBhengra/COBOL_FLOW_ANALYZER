@@ -10,6 +10,7 @@ import CopybookPage from "./pages/CopybookPage.jsx";
 import ProgramLogPage from "./pages/ProgramLogPage.jsx";
 import ValuesPage from "./pages/ValuesPage.jsx";
 import WorkingStoragePage from "./pages/WorkingStoragePage.jsx";
+import JsonExportPage from "./pages/JsonExportPage.jsx";
 
 const PAGES = [
   { path: "/", label: "Program Upload", icon: "home", Component: UploadPage },
@@ -21,6 +22,7 @@ const PAGES = [
   { path: "/program-log", label: "Program Log", icon: "list", Component: ProgramLogPage },
   { path: "/values", label: "Program Values", icon: "flow", Component: ValuesPage },
   { path: "/working-storage", label: "Working Storage", icon: "book", Component: WorkingStoragePage },
+  { path: "/json", label: "JSON Export", icon: "file", Component: JsonExportPage },
 ];
 
 export default function App() {

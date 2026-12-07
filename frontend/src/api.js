@@ -17,6 +17,8 @@ export const api = {
       body: JSON.stringify({ name, source }),
     }).then(parse),
   getAnalysis: (id) => fetch(`${BASE}/analyses/${id}`).then(parse),
+  analysisJson: (id, includeSource = false) =>
+    fetch(`${BASE}/analyses/${id}/json?include_source=${includeSource ? "true" : "false"}`).then(parse),
   source: (id) => fetch(`${BASE}/analyses/${id}/source`).then(parse),
   paragraph: (id, name) =>
     fetch(`${BASE}/analyses/${id}/paragraphs/${encodeURIComponent(name)}`).then(parse),
