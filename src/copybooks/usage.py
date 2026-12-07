@@ -39,6 +39,25 @@ def copybook_kind(layout, text: str) -> str:
 DATA_ENTRY = re.compile(r"^\s*\d\d\s+[A-Z0-9-]+|\bPIC(TURE)?\b", re.IGNORECASE)
 
 
+SQL_INCLUDE = re.compile(r"EXEC\s+SQL\s+INCLUDE\s+([A-Za-z0-9_-]+)", re.IGNORECASE)
+
+
+def sql_includes(analysis) -> list[tuple[str, int]]:
+    """(member name, program line) for every EXEC SQL INCLUDE, in program order. The statement may run
+    over several lines, so the search is on the joined text."""
+    numbers = sorted(analysis.program.source_lines)
+    whole = "\n".join(analysis.program.source_lines[n] for n in numbers)
+    found, seen = [], set()
+    for match in SQL_INCLUDE.finditer(whole):
+        name = match.group(1).upper()
+        if name in seen:
+            continue
+        seen.add(name)
+        index = whole.count("\n", 0, match.start())
+        found.append((name, numbers[index]))
+    return found
+
+
 def referenced_names(analysis) -> set[str]:
     """Every data-name-like word used by a statement in the PROCEDURE DIVISION, after copybook expansion.
     Data entries that a copybook placed in the procedure text are declarations, not uses, so they are skipped."""
@@ -117,7 +136,7 @@ def _procedure_result(name: str, library) -> dict:
 def copybook_usage(analysis, library, knowledge, documents=None) -> list[dict]:
     """One entry per copybook the program copies: its kind, its file, and the fields the program uses.
     `documents` is a DocumentIndex; it is only read when a field has no meaning of its own."""
-    if analysis.copybooks is None or not analysis.copybooks.used:
+    if analysis.copybooks is None:
         return []
     referenced = referenced_names(analysis)
     entries: dict[str, dict] = {}
@@ -128,6 +147,10 @@ def copybook_usage(analysis, library, knowledge, documents=None) -> list[dict]:
             continue
         entries[key] = {"name": key, "source": use.source, "line": use.line, "depth": use.depth,
                         "uses": 1, "kind": "missing", "file": None, "fields": []}
+    for name, _statement in sql_includes(analysis):
+        if name not in entries:
+            entries[name] = {"name": name, "source": "EXEC SQL INCLUDE", "line": None, "depth": 0,
+                             "uses": 1, "kind": "missing", "file": None, "fields": []}
 
     for key, entry in entries.items():
         found = library.resolve(key) if library is not None else None
@@ -137,10 +160,12 @@ def copybook_usage(analysis, library, knowledge, documents=None) -> list[dict]:
         layout = layout_of_copybook(key, text)
         entry["file"] = label
         entry["kind"] = copybook_kind(layout, text)
+        if entry["source"] == "EXEC SQL INCLUDE" and entry["kind"] == "data":
+            entry["kind"] = "dclgen"
         if entry["kind"] == "procedure":
             entry["procedure"] = _procedure_result(key, library)
             continue
-        if entry["kind"] != "data":
+        if entry["kind"] not in ("data", "dclgen"):
             continue
         notes = knowledge.get_fields(key) if knowledge is not None else {}
         lines = text.splitlines()

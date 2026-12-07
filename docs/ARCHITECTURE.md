@@ -467,3 +467,6 @@ The analyzer reads programs, copybooks, documents and the knowledge database onl
 application folder. A folder named in `COBOL_COPYBOOKS` or `COBOL_KNOWLEDGE_DB` that lies outside
 it is ignored. `copybooks.ignored_folders` in the export lists those folders. Documents are read
 from `documents/` in the application folder.
+- `EXEC SQL INCLUDE` members are listed in `copybooks.used` with kind `dclgen`, found in the
+  application's copybook folder. Their fields are handled like copy members. A member that is not
+  in the library gives a `DCLGEN_MISSING` warning.

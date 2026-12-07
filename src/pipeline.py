@@ -80,6 +80,12 @@ class Analysis:
             found.append(AnalysisWarning("warning", "TRACE_TRUNCATED",
                                          f"The execution trace stopped after {len(self.trace) - 1} events; "
                                          "later steps are not shown."))
+        if self.library is not None:
+            from .copybooks.usage import sql_includes
+            for name, _statement in sql_includes(self):
+                if self.library.resolve(name) is None:
+                    found.append(AnalysisWarning("warning", "DCLGEN_MISSING",
+                                                 f"EXEC SQL INCLUDE {name} was not found in the copybook library."))
         for name in self.unreachable:
             found.append(AnalysisWarning("info", "UNREACHABLE_PARAGRAPH",
                                          f"{name} can never be reached from the start of the program.",

@@ -154,3 +154,28 @@ def test_a_folder_named_in_the_environment_outside_the_application_is_ignored(tm
     monkeypatch.setenv("COBOL_COPYBOOKS", str(outside))
     library = CopybookLibrary.from_environment()
     assert library.ignored == [str(outside)]
+
+
+def test_an_exec_sql_include_is_a_dclgen_with_its_fields_and_a_missing_one_is_a_warning():
+    dclgen = "       01  DCL-ACCT.\n           10  DCL-ACCT-NO  PIC X(10).\n"
+    program = """       IDENTIFICATION DIVISION.
+       PROGRAM-ID. SQLUSE.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+           EXEC SQL
+                INCLUDE ACCTDCL
+           END-EXEC.
+           EXEC SQL
+                INCLUDE NOTTHERE
+           END-EXEC.
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           MOVE DCL-ACCT-NO TO WS-X.
+           STOP RUN.
+"""
+    library = CopybookLibrary.from_environment(texts={"ACCTDCL": dclgen})
+    analysis = analyze_source(program, "sqluse.cbl", library=library)
+    entry = _entry(analysis, "ACCTDCL")
+    assert entry["kind"] == "dclgen"
+    assert [f["name"] for f in entry["fields"]] == ["DCL-ACCT-NO"]
+    assert any(w.code == "DCLGEN_MISSING" and "NOTTHERE" in w.message for w in analysis.warnings())
